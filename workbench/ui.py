@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 import statistics
 
@@ -10,9 +11,9 @@ from .knowledge import link
 from .service import Answer, Build, IGNORE, LIMIT, Workbench, bundle, dockerfile
 
 
-def sources(paths: list[str]) -> None:
+def sources(vault: Path, paths: list[str]) -> None:
     for path in paths:
-        st.markdown(f":material/article: [{Path(path).stem}]({link(path)})")
+        st.markdown(f":material/article: [{Path(path).stem}]({link(vault, path)})")
 
 
 def feedback(service: Workbench, key: str) -> None:
@@ -29,7 +30,9 @@ def chat(service: Workbench) -> None:
     st.caption("Find a deployment rule and open its original note in Obsidian.")
     messages: list[tuple[str, Answer]] = st.session_state.setdefault("messages", [])
     query = st.chat_input("What should we exclude from the build context?", max_chars=500)
-    if query:
+    if query and len(query.strip()) < 2:
+        st.error("Ask a question of 2 to 500 characters.")
+    elif query:
         with st.spinner("Looking up notes…"):
             messages.append((query, service.ask(query)))
     for question, answer in reversed(messages):
@@ -37,7 +40,7 @@ def chat(service: Workbench) -> None:
             st.text(question)
         with st.chat_message("assistant"):
             st.text(answer.text)
-            sources(answer.sources)
+            sources(service.vault, answer.sources)
             feedback(service, answer.id)
 
 
@@ -63,12 +66,12 @@ def review(service: Workbench, build: Build) -> None:
         st.text(item)
     st.code("\n".join(result.draft.checks), language="bash")
     with st.expander("Context from the team vault"):
-        sources(build.sources)
+        sources(service.vault, build.sources)
     st.caption(f"{build.seconds:.2f} seconds  ·  {build.calls} model responses  ·  {build.tokens:,} tokens")
     saved = st.session_state.get("saved_" + build.id)
     if saved:
         st.success(f"Saved in Inbox/{saved}")
-        sources(["Inbox/" + saved])
+        sources(service.vault, ["Inbox/" + saved])
     else:
         consent = st.checkbox("I reviewed both files and approve saving this version.", key="ok_" + build.id,
                               disabled=not approved)
@@ -133,6 +136,15 @@ def history(service: Workbench) -> None:
     st.download_button("Export CSV", service.export_csv(), "runs.csv", "text/csv")
 
 
+def render_tab(render: Callable[[Workbench], None], service: Workbench) -> None:
+    try:
+        render(service)
+    except (APIError, httpx.HTTPError, RuntimeError) as error:
+        st.error(f"Model request failed ({type(error).__name__}). Check connectivity and quota, then retry.")
+    except (OSError, ValueError) as error:
+        st.error(str(error))
+
+
 def show(service: Workbench) -> None:
     st.set_page_config(page_title="Dockyard | Deployment", page_icon="📦", layout="wide")
     st.markdown("""<style>
@@ -148,14 +160,9 @@ def show(service: Workbench) -> None:
     else:
         st.caption("Gemini receives your input and selected note excerpts. Review generated commands before running them.")
     knowledge, builds, log = st.tabs(["Knowledge base", "Agent team", "History & metrics"])
-    try:
-        with knowledge:
-            chat(service)
-        with builds:
-            team(service)
-        with log:
-            history(service)
-    except (APIError, httpx.HTTPError, RuntimeError) as error:
-        st.error(f"Model request failed ({type(error).__name__}). Check connectivity and quota, then retry.")
-    except (OSError, ValueError) as error:
-        st.error(str(error))
+    with knowledge:
+        render_tab(chat, service)
+    with builds:
+        render_tab(team, service)
+    with log:
+        render_tab(history, service)

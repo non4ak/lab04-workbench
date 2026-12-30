@@ -14,8 +14,8 @@ from playwright.sync_api import expect, sync_playwright
 def main() -> None:
     url = "http://127.0.0.1:8556"
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
-        env = dict(os.environ, OBSIDIAN_VAULT=folder, DEMO_DB=str(Path(folder, "demo.db")))
-        Path(folder, "Build context.md").write_text("# Build context\nExclude .env files from the build context.", encoding="utf-8")
+        env = dict(os.environ, DEMO_DB=str(Path(folder, "demo.db")))
+        vault = Path(folder, "demo-vault")
         server = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "tests/demo_app.py",
                                    "--server.address", "127.0.0.1", "--server.port", "8556"], env=env)
         try:
@@ -35,7 +35,7 @@ def main() -> None:
             question = page.get_by_placeholder("What should we exclude from the build context?")
             question.fill("What should we exclude from the build context?")
             question.press("Enter")
-            expect(page.get_by_text("Exclude .env files", exact=False)).to_be_visible()
+            expect(page.get_by_text(".env files", exact=False)).to_be_visible()
             page.get_by_role("tab", name="Agent team").click()
             page.get_by_text("Run agent team", exact=True).click()
             save = page.get_by_role("button", name="Save to Inbox")
@@ -52,7 +52,7 @@ def main() -> None:
             page.get_by_text("I reviewed both files", exact=False).click()
             save.click()
             expect(page.get_by_text("Saved in Inbox/", exact=False)).to_be_visible()
-            assert len(list(Path(folder, "Inbox").glob("*.md"))) == 1
+            assert len(list((vault / "Inbox").glob("*.md"))) == 1
             page.get_by_role("tab", name="History & metrics").click()
             with page.expect_download() as report:
                 page.get_by_text("Export CSV").click()

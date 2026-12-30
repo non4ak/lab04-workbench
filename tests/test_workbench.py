@@ -2,10 +2,12 @@ from pathlib import Path
 import csv
 import io
 
+import gradio as gr
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from workbench.demo import EXAMPLE, DemoModel
+from gradio_app import interface
+from workbench.demo import EXAMPLE, DemoModel, demo
 from workbench.knowledge import link
 from workbench.service import IGNORE, LIMIT, Workbench, dockerfile
 from eval.sus import score
@@ -44,7 +46,7 @@ def test_sources(bench: Workbench) -> None:
     answer = bench.ask("build context")
     assert answer.sources == ["Dockerfile rules.md"]
     assert "credentials" in answer.text
-    assert link(answer.sources[0]).endswith("vault=Team%20vault&file=Dockerfile%20rules.md")
+    assert link(bench.vault, answer.sources[0]).endswith("vault=Team%20vault&file=Dockerfile%20rules.md")
 
 
 def test_unknown(bench: Workbench) -> None:
@@ -126,3 +128,47 @@ def test_limit(bench: Workbench) -> None:
 def test_no_key(bench: Workbench) -> None:
     page = AppTest.from_file(str(Path("streamlit_app.py").resolve()), default_timeout=30).run()
     assert "GEMINI_API_KEY" in page.error[0].value and not page.exception
+
+
+def test_missing_gradio_rating(bench: Workbench) -> None:
+    answer = bench.ask("build context")
+    page = interface(bench)
+    rate = next(event.fn for event in page.fns.values() if event.fn.__name__ == "rate")
+    with pytest.raises(gr.Error, match="Select a rating"):
+        rate(answer.id, None)
+    assert bench.history()[0]["rating"] is None
+    rate(answer.id, "Needs work")
+    assert bench.history()[0]["rating"] == 0
+    rate(answer.id, "Useful")
+    assert bench.history()[0]["rating"] == 1
+
+
+def test_chat_error_keeps_other_tabs_available(bench: Workbench) -> None:
+    page = app(bench)
+    page.chat_input[0].set_value("build context").run()
+    page.chat_input[0].set_value("x").run()
+    assert page.error and not page.exception
+    assert len(page.chat_message) == 2
+    assert page.button[0].label == "Run agent team"
+    assert page.get("download_button")[0].label == "Export CSV"
+    assert len(bench.history()) == 1
+
+
+def test_cyrillic_query(bench: Workbench) -> None:
+    note = bench.db.parent / "Team vault" / "Збирання.md"
+    note.write_text("# Контекст збірки\nВиключити приватні ключі.", encoding="utf-8")
+    answer = bench.ask("Які файли виключити з контексту збірки?")
+    assert answer.sources == [note.name]
+    assert "ключі" in answer.text
+
+
+def test_demo_isolated_from_live_vault(bench: Workbench, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEMO_DB", str(bench.db.parent / "demo.db"))
+    offline = demo()
+    assert "Dockerfile rules.md" not in offline.ask("credentials").sources
+    build = offline.run_team(EXAMPLE, lambda _: None)
+    assert build.sources and "Dockerfile rules.md" not in build.sources
+    note = offline.save(build, True)
+    assert not (bench.db.parent / "Team vault/Inbox").exists()
+    assert not bench.ask("10001").sources
+    assert "Inbox/" + note.name in demo().ask("10001").sources

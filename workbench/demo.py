@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 from collections.abc import AsyncGenerator
 from pathlib import Path
 
@@ -41,4 +42,10 @@ class DemoModel(BaseLlm):
 
 
 def demo() -> Workbench:
-    return Workbench(Path(os.getenv("DEMO_DB", "data/demo.db")), DemoModel(model="demo"))
+    db = Path(os.getenv("DEMO_DB", "data/demo.db"))
+    vault = db.resolve().parent / "demo-vault"
+    examples = Path(__file__).resolve().parents[1] / "vault" / "Deployment"
+    samples = vault / "Deployment"
+    if not samples.exists():
+        shutil.copytree(examples, samples, dirs_exist_ok=True)
+    return Workbench(db, DemoModel(model="demo"), vault)

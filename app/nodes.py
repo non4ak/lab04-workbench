@@ -4,7 +4,7 @@ from google.adk import Context, Event
 from google.genai import types
 
 from .schemas import Draft, Result, Review, Verdict
-from workbench.knowledge import retrieve, vault_path
+from kb.indexer import retrieve, vault_path
 
 MAX_DRAFTS = 3
 TAG = re.compile(r"[\w./:-]+:[0-9][\w.-]*(?:@sha256:[0-9a-f]{64})?")

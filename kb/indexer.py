@@ -17,7 +17,7 @@ def vault_path() -> Path:
 
 
 def words(text: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9_]{3,}", text.casefold())) - {
+    return set(re.findall(r"\w{3,}", text.casefold())) - {
         "what", "how", "does", "our", "the", "can", "for", "are", "with", "and", "should", "which", "from"
     }
 

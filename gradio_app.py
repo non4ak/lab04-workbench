@@ -34,9 +34,11 @@ def interface(service: Workbench) -> gr.Blocks:
             raise gr.Error("Run the team and confirm both files first.")
         return "Saved in Inbox/" + service.save(build, approved).name
 
-    def rate(key: str, vote: str) -> str:
+    def rate(key: str, vote: str | None) -> str:
         if not key:
             raise gr.Error("Ask a question or run the team first.")
+        if vote not in ("Useful", "Needs work"):
+            raise gr.Error("Select a rating before submitting.")
         service.rate(key, int(vote == "Useful"))
         return "Rating recorded."
 
@@ -73,7 +75,9 @@ def interface(service: Workbench) -> gr.Blocks:
             export = gr.File(label="CSV")
             gr.Button("Refresh history").click(history, outputs=[grid, export])
         vote = gr.Radio(["Useful", "Needs work"], label="Rate the last response")
-        gr.Button("Submit rating").click(rate, [key, vote], gr.Textbox(label="Feedback"))
+        feedback = gr.Textbox(label="Feedback", interactive=False)
+        key.change(lambda: (None, ""), outputs=[vote, feedback])
+        gr.Button("Submit rating").click(rate, [key, vote], feedback)
     return page
 
 

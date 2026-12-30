@@ -1,5 +1,4 @@
 """Public sample restricted to deployment examples."""
-from kb.indexer import SESSION_VAULT
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import shutil
@@ -14,8 +13,4 @@ if "sandbox" not in st.session_state:
     st.session_state.sandbox = TemporaryDirectory()
     shutil.copytree("vault/Deployment", Path(st.session_state.sandbox.name) / "Deployment")
 folder = Path(st.session_state.sandbox.name)
-token = SESSION_VAULT.set(folder)
-try:
-    show(Workbench(folder / "demo.db", DemoModel(model="demo")))
-finally:
-    SESSION_VAULT.reset(token)
+show(Workbench(folder / "demo.db", DemoModel(model="demo"), folder))

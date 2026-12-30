@@ -7,7 +7,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -21,7 +21,8 @@ from app.agent import build_workflow, model_client
 from app.nodes import format_issues
 from app.schemas import Result
 from run_cli import Run, run_once
-from .knowledge import references, retrieve, vault_path
+from kb.indexer import SESSION_VAULT, retrieve, vault_path
+from .knowledge import references
 
 LIMIT = 5
 IGNORE = """.git
@@ -58,6 +59,7 @@ class Build:
 class Workbench:
     db: Path
     model: BaseLlm
+    vault: Path = field(default_factory=vault_path)
 
     def connect(self) -> sqlite3.Connection:
         self.db.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +83,7 @@ class Workbench:
         start = time.perf_counter()
         if not 2 <= len(query.strip()) <= 500:
             raise ValueError("Ask a question of 2 to 500 characters.")
-        hits = retrieve(vault_path(), query)
+        hits = retrieve(self.vault, query)
         sources = references(hits)
         calls = tokens = 0
         answer = "No matching section. Try a specific phrase such as build context."
@@ -115,7 +117,11 @@ class Workbench:
         if not 15 <= len(request.strip()) <= 2000:
             raise ValueError("Describe the application in 15 to 2000 characters.")
         # Each Streamlit submission owns a new event loop and HTTP transport.
-        run = asyncio.run(self.execute(request, progress))
+        token = SESSION_VAULT.set(self.vault)
+        try:
+            run = asyncio.run(self.execute(request, progress))
+        finally:
+            SESSION_VAULT.reset(token)
         state = run["state"]
         sources = list(dict.fromkeys(state["sources"]))
         key = self.record("team", str(state["stop"]), run["seconds"],
@@ -148,9 +154,9 @@ class Workbench:
             raise PermissionError("Confirm the reviewed files before saving.")
         if build.result.verdict.decision != "APPROVE" or format_issues(build.result.draft.dockerfile):
             raise ValueError("Resolve the review findings before saving.")
-        target = vault_path() / "Inbox" / f"Deployment-{build.id}.md"
+        target = self.vault / "Inbox" / f"Deployment-{build.id}.md"
         target.parent.mkdir(exist_ok=True)
-        target.resolve().relative_to(vault_path())
+        target.resolve().relative_to(self.vault)
         text = f"# Deployment {build.id}\n\nApproved by the reviewer and confirmed by the operator.\n\n"
         text += f"## Dockerfile\n```dockerfile\n{dockerfile(build)}```\n\n"
         text += "## .dockerignore\n```text\n" + IGNORE + "```\n\n## Smoke checks\n"
