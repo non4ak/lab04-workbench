@@ -1,0 +1,14 @@
+**
+!pyproject.toml
+!uv.lock
+!streamlit_app.py
+!run_cli.py
+!tests/demo_app.py
+!workbench/**
+!app/**
+!kb/**
+!.streamlit/config.toml
+!vault/Deployment/*.md
+!vault/LICENSE.txt
+**/__pycache__/
+**/.env*

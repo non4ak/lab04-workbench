@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dockyard | Usability session</title>
+<style>
+*{box-sizing:border-box}body{font:17px/1.5 system-ui;background:#eff8f6;color:#102e3a;max-width:880px;margin:auto;padding:24px}
+article,section{background:white;border:1px solid #cce4dd;padding:20px;margin:14px 0;border-radius:15px}
+h1,h2,h3{margin:0 0 8px;line-height:1.2}button,input,select{font:inherit;padding:9px;border-radius:8px;border:1px solid #b2d1ca}
+button{color:white;background:#026457;cursor:pointer;padding:9px 18px}button:disabled{background:#667b78;cursor:default}
+label{display:inline-flex;align-items:center;gap:8px;margin:5px 8px 5px 0}input[type=number]{width:72px}
+input[type=radio]{accent-color:#006858;width:19px;height:19px}.scale{display:flex;justify-content:space-between;max-width:380px}
+output{font-weight:600;margin-left:12px}a{color:#006858}p{margin:8px 0}
+</style>
+<h1>Deployment workbench study</h1>
+<p>Use the <a href="http://localhost:8501" target="_blank">local demo</a> in another tab. Choose your assigned code. Start the timer before each task and stop when you finish or decide to give up. Record errors and requests for help. Keep names and private project details out of the notes.</p>
+<form id="study">
+<label>Participant <select id="who"><option>R1</option><option>R2</option><option>R3</option></select></label>
+<div id="tasks"></div>
+<h2>System Usability Scale</h2>
+<p>Select one answer for each item. 1 = strongly disagree, 5 = strongly agree.</p>
+<div id="scale"></div>
+<button>Download my responses</button><output id="message"></output>
+</form>
+<script>
+const tasks=[
+ ["UC1","Find the team rule for excluding private files from a Docker build. Identify its source."],
+ ["UC2","Generate the example Python build, check the runtime user and obtain both files with their correct names."],
+ ["UC4","Save the reviewed result in the vault and verify that the note exists."]
+]
+const questions=[
+"I think I would like to use this system frequently.",
+"I found the system unnecessarily complex.",
+"I thought the system was easy to use.",
+"I think I would need help from a technical person to use this system.",
+"I found the functions in this system well integrated.",
+"I thought there was too much inconsistency in this system.",
+"I imagine most people would learn to use this system very quickly.",
+"I found the system very cumbersome to use.",
+"I felt confident using the system.",
+"I needed to learn a lot before I could get going with this system."]
+for(const [id,task] of tasks){
+ const card=document.createElement("article")
+ card.innerHTML=`<h3>${id}</h3><p>${task}</p><button type="button">Start</button><output>Ready</output><p>
+ <label>Completed <select name="${id}" required><option value="">Choose</option><option>Yes</option><option>No</option></select></label>
+ <label>Errors <input name="${id}e" required type="number" min="0"></label>
+ <label>Help requests <input name="${id}h" required type="number" min="0"></label></p>
+ <label>Comment <input name="${id}c" maxlength="180" placeholder="Optional"></label>`
+ document.querySelector("#tasks").append(card)
+ const button=card.querySelector("button"),clock=card.querySelector("output")
+ let start
+ button.onclick=()=>{
+  if(!start){start=Date.now();button.textContent="Stop";clock.textContent="Timing…";return}
+  card.dataset.seconds=((Date.now()-start)/1000).toFixed(1)
+  clock.textContent=card.dataset.seconds+" s";button.disabled=true
+ }
+}
+questions.forEach((q,i)=>{
+ const block=document.createElement("section")
+ block.innerHTML=`<div>${i+1}. ${q}</div><div class="scale">${[1,2,3,4,5].map(x=>`<label><input required type="radio" name="q${i+1}" value="${x}">${x}</label>`).join("")}</div>`
+ document.querySelector("#scale").append(block)
+})
+document.querySelector("form").onsubmit=e=>{
+ e.preventDefault()
+ const values=new FormData(e.target), code=document.querySelector("#who").value
+ const measures=[...document.querySelectorAll("article")].map((card,i)=>{
+  const id=tasks[i][0]
+  return [code,id,card.dataset.seconds,values.get(id),values.get(id+"e"),values.get(id+"h"),values.get(id+"c")]
+ })
+ if(measures.some(row=>!row[2])){document.querySelector("#message").textContent="Finish timing all three tasks.";return}
+ const answers=questions.map((_,i)=>values.get("q"+(i+1)))
+ const file=new Blob([JSON.stringify({code,measures,answers},null,2)],{type:"application/json"})
+ const a=document.createElement("a")
+ a.href=URL.createObjectURL(file);a.download=code+".json";a.click()
+ URL.revokeObjectURL(a.href)
+ document.querySelector("#message").textContent="Return "+code+".json to the study organizer."
+}
+</script></html>

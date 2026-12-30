@@ -1,0 +1,4 @@
+google-adk==2.13.0
+python-dotenv>=1.2
+python-frontmatter>=1.1
+streamlit==1.69.0
